@@ -3,6 +3,7 @@
 <p align="center">A tiny, unofficial Razer Synapse alternative for the BlackShark V2 HyperSpeed: battery in the tray, onboard EQ, mic volume, and nothing else running.</p>
 
 <p align="center">
+  <a href="https://github.com/Spectator15/cleanshark/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Spectator15/cleanshark?label=release"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue">
   <img alt="Headset" src="https://img.shields.io/badge/headset-BlackShark%20V2%20HyperSpeed-44D62C">
   <img alt="Firmware tested" src="https://img.shields.io/badge/firmware%20tested-v1.7.0.0-lightgrey">
@@ -16,8 +17,7 @@
 > [!WARNING]
 > Only the **Razer BlackShark V2 HyperSpeed** is supported (2.4 GHz receiver `1532:0565`, or USB-C cable `1532:056E`). The BlackShark V2, V2 X, V2 Pro and V3 use different hardware and will not be detected.
 
-> [!NOTE]
-> There's no release yet. Build it from source (see [Development](#development)) until the first `cleanshark.exe` is published.
+[Download cleanshark.exe](https://github.com/Spectator15/cleanshark/releases/latest/download/cleanshark.exe)
 
 1. Quit Razer Synapse from the tray, then turn it off in **Task Manager → Startup apps**. Synapse fights cleanshark over the EQ (see [why](#why-this-exists)).
 2. Put `cleanshark.exe` somewhere permanent, for example `%LOCALAPPDATA%\Programs\cleanshark`, and run it. It's unsigned, so Windows may show **Windows protected your PC**: choose **More info → Run anyway**.
@@ -154,7 +154,7 @@ cargo build --release
 cargo run --example make_icon      # after changing the icon design
 ```
 
-`csdiag` reads and changes settings from the command line, and is how everything was verified:
+`csdiag` reads and changes settings from the command line, and is how everything was verified. It's built alongside the app and also attached to each [release](https://github.com/Spectator15/cleanshark/releases/latest):
 
 ```powershell
 csdiag read                  # every setting, read-only
