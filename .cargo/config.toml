@@ -1,0 +1,4 @@
+# Release builds: the MSVC linker writes the full path of the .pdb into the exe.
+# Store only the file name so the build machine's folders are not published.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/PDBALTPATH:%_PDB%"]

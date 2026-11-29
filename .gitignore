@@ -1,0 +1,5 @@
+/target
+/snapshots
+
+# Personal working notes, kept locally only
+/docs/PLAN.md
