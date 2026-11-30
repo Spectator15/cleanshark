@@ -41,6 +41,7 @@ cleanshark talks to the headset directly, stores your EQ on the headset properly
 - Switches EQ presets (Custom, Game, Music, Movie, Flat) and follows the EQ button on the headset live
 - Edits the 10-band Custom EQ, stored **on the headset**, so it works with no software running and on other devices too
 - Copies and imports EQ curves as plain text, so you can share yours or try someone else's
+- Imports EQ curves from Razer Synapse profile exports (`.synapse3`), so moving over from Synapse keeps your sound
 - Protects your Custom EQ: if Synapse (or anything else) overwrites it, cleanshark puts it back
 - Sets the Windows volume of the headset microphone
 - Sets the sleep timer (any length, not just 15/30/45/60 minutes) and the receiver light
@@ -58,9 +59,9 @@ cleanshark talks to the headset directly, stores your EQ on the headset properly
 
 The **Custom** preset is yours to shape: drag the points in the window and it's saved on the headset. To share or try other curves:
 
+- **Import** opens a curve file or a Synapse profile. You can also **drag either onto the window**.
+- **Paste** imports a curve copied as text.
 - **Copy** puts your Custom curve on the clipboard as one line of text, ready to paste into Discord, a forum, or a file.
-- **Import** reads a curve from the clipboard into Custom.
-- Or **drag a curve file** onto the cleanshark window.
 
 A curve looks like this, and plain lists like `2 3 3 2 2 2 3 3 2 2` work too:
 
@@ -68,7 +69,13 @@ A curve looks like this, and plain lists like `2 3 3 2 2 2 3 3 2 2` work too:
 cleanshark eq  31:+2 63:+3 125:+3 250:+2 500:+2 1k:+2 2k:+3 4k:+3 8k:+2 16k:+2
 ```
 
-Values are whole dB from -9 to +6 (the headset's limit). Importing only replaces the Custom slot; the factory presets are untouched, and **Revert** goes back to what you had when the window opened.
+Values are dB. The headset takes whole numbers from -9 to +6, so decimals are rounded and anything beyond that range is limited, and cleanshark tells you which bands were changed. Importing only replaces the Custom slot; the factory presets are untouched, and **Revert** goes back to what you had when the window opened.
+
+### Coming from Synapse
+
+In Synapse, export your headset profile (**⋯ next to the profile → Export**), then **Import** the `.synapse3` file or drop it on the cleanshark window. Synapse keeps a curve for every mode, so cleanshark lists them all: the one you were using is marked **in use**, and each shows its values before you pick it.
+
+Synapse allows -12 to +12 dB, so a band set beyond the headset's range is limited and flagged in amber. Only the curves are read from the profile; nothing else in it is used. `.synapse4` exports haven't been checked yet: if you have one with a headset EQ in it, opening an issue with it helps.
 
 Curves people have shared live in [`eq/`](eq). Mine is [`eq/spectator15.txt`](eq/spectator15.txt): a warm, slightly forward everyday curve. Add yours with a pull request.
 
@@ -106,8 +113,9 @@ Tested on one BlackShark V2 HyperSpeed with receiver and headset firmware **v1.7
 - EQ button events, receiver unplug/replug, headset off/on, Explorer restart
 - Low-battery alert (faked level), Synapse detection and warning, EQ repair after Synapse damage
 - Mic volume against Windows Sound settings
+- Curve Copy / Paste / Import, and importing a real Synapse 3 profile export with 8 curves
 
-**Not tested yet:** the USB-C cable connection (`1532:056E`), other firmware versions, PC sleep/resume. The cable path follows the same documented protocol but has not run on real hardware here.
+**Not tested yet:** the USB-C cable connection (`1532:056E`), other firmware versions, PC sleep/resume, `.synapse4` exports. The cable path follows the same documented protocol but has not run on real hardware here.
 
 </details>
 
@@ -148,8 +156,10 @@ Rust (stable, MSVC toolchain) on Windows. The Windows SDK resource compiler is u
 | `src/tray.rs`, `src/worker.rs` | Tray icon, menu, alerts, and the thread that owns the headset |
 | `src/window.rs`, `src/link.rs`, `src/mic.rs` | Settings window, its headset thread, Windows mic volume |
 | `src/bin/csdiag.rs` | Command-line diagnostic and test tool |
-| `src/eqtext.rs` | EQ curve text format for Copy / Import (unit tested) |
-| `examples/` | Icon generator, tray icon previews, Windows volume dump |
+| `src/eqtext.rs` | EQ curve text format for Copy / Paste / Import (unit tested) |
+| `src/synapse_import.rs` | Reads EQ curves from Synapse profile exports (unit tested with made-up profiles) |
+| `src/filepicker.rs`, `src/clipboard.rs` | Windows Open dialog and clipboard |
+| `examples/` | Icon generator, tray icon previews, Windows volume dump, Synapse profile dump |
 | `eq/` | Shared EQ curves |
 | `docs/PROTOCOL.md` | Protocol notes and hardware verification record |
 
@@ -194,6 +204,8 @@ Libraries and assets shipped inside the exe:
 | [egui](https://github.com/emilk/egui) and [egui_software_backend](https://github.com/DGriffin91/egui_software_backend) | MIT or Apache-2.0 |
 | [winit](https://github.com/rust-windowing/winit) | Apache-2.0 |
 | [hidapi](https://github.com/ruabmbua/hidapi-rs) | MIT |
+| [zip](https://github.com/zip-rs/zip2) | MIT |
+| [roxmltree](https://github.com/RazrFalcon/roxmltree) and [flate2](https://github.com/rust-lang/flate2-rs) | MIT or Apache-2.0 |
 | [fontdue](https://github.com/mooman219/fontdue) | MIT, Apache-2.0 or Zlib |
 | [windows-rs](https://github.com/microsoft/windows-rs) | MIT or Apache-2.0 |
 | [Space Grotesk](https://github.com/floriankarsten/space-grotesk) font | SIL Open Font License 1.1 ([assets/fonts/OFL.txt](assets/fonts/OFL.txt)) |

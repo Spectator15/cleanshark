@@ -50,6 +50,9 @@ The exe statically links these crates. Each is used under one of its listed lice
 | egui-winit, softbuffer | MIT OR Apache-2.0 |
 | winit | Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0) |
 | hidapi | MIT |
+| zip | MIT |
+| roxmltree, flate2, crc32fast | MIT OR Apache-2.0 |
+| miniz_oxide | MIT OR Zlib OR Apache-2.0 |
 | fontdue | MIT OR Apache-2.0 OR Zlib |
 | windows, windows-sys | MIT OR Apache-2.0 |
 
