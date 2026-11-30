@@ -34,7 +34,7 @@ const LOW_BATTERY: u8 = 15;
 const LOW_RESET: u8 = 20;
 
 const ID_PRESETS: [(usize, u8, &str); 5] =
-    [(10, 0xFF, "My EQ"), (11, 0x07, "Game"), (12, 0x08, "Music"), (13, 0x09, "Movie"), (14, 0x00, "Flat")];
+    [(10, 0xFF, "Custom"), (11, 0x07, "Game"), (12, 0x08, "Music"), (13, 0x09, "Movie"), (14, 0x00, "Flat")];
 const ID_AUTOSTART: usize = 20;
 const ID_OPEN: usize = 25;
 const ID_QUIT: usize = 30;

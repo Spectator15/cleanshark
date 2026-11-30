@@ -38,9 +38,10 @@ cleanshark talks to the headset directly, stores your EQ on the headset properly
 
 - Shows the battery level as a number in the tray, with a small headphone mark. White normally, green while charging, amber at 15% or less, grey when the headset is off
 - Warns once per discharge when the battery drops to 15%
-- Switches EQ presets (My EQ, Game, Music, Movie, Flat) and follows the EQ button on the headset live
-- Edits the 10-band custom EQ, stored **on the headset**, so it works with no software running and on other devices too
-- Protects your EQ: if Synapse (or anything else) overwrites it, cleanshark puts it back
+- Switches EQ presets (Custom, Game, Music, Movie, Flat) and follows the EQ button on the headset live
+- Edits the 10-band Custom EQ, stored **on the headset**, so it works with no software running and on other devices too
+- Copies and imports EQ curves as plain text, so you can share yours or try someone else's
+- Protects your Custom EQ: if Synapse (or anything else) overwrites it, cleanshark puts it back
 - Sets the Windows volume of the headset microphone
 - Sets the sleep timer (any length, not just 15/30/45/60 minutes) and the receiver light
 - Reconnects on its own when the receiver is replugged, the headset wakes up, or Explorer restarts
@@ -53,21 +54,23 @@ cleanshark talks to the headset directly, stores your EQ on the headset properly
 | Settings window | part of the above | about 22 MB, only while open |
 | Where your EQ runs | software, on the PC | on the headset |
 
-## My EQ
+## Sharing EQ curves
 
-This is the curve I use every day. It's my old Synapse curve, lifted 2 dB across the board so it matches Synapse's loudness once it runs on the headset's own EQ:
+The **Custom** preset is yours to shape: drag the points in the window and it's saved on the headset. To share or try other curves:
 
-| 31 | 63 | 125 | 250 | 500 | 1k | 2k | 4k | 8k | 16k |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| +2 | +3 | +3 | +2 | +2 | +2 | +3 | +3 | +2 | +2 |
+- **Copy** puts your Custom curve on the clipboard as one line of text, ready to paste into Discord, a forum, or a file.
+- **Import** reads a curve from the clipboard into Custom.
+- Or **drag a curve file** onto the cleanshark window.
 
-A touch of extra warmth around 63 to 125 Hz and a bit more clarity at 2 to 4 kHz, without changing the character of the headset. To try it, select **My EQ** in the window and drag the points to those values, or run:
+A curve looks like this, and plain lists like `2 3 3 2 2 2 3 3 2 2` work too:
 
-```powershell
-csdiag eq 2 3 3 2 2 2 3 3 2 2
+```text
+cleanshark eq  31:+2 63:+3 125:+3 250:+2 500:+2 1k:+2 2k:+3 4k:+3 8k:+2 16k:+2
 ```
 
-The headset keeps it in its own memory, so it stays even if you uninstall cleanshark.
+Values are whole dB from -9 to +6 (the headset's limit). Importing only replaces the Custom slot; the factory presets are untouched, and **Revert** goes back to what you had when the window opened.
+
+Curves people have shared live in [`eq/`](eq). Mine is [`eq/spectator15.txt`](eq/spectator15.txt): a warm, slightly forward everyday curve. Add yours with a pull request.
 
 <details>
 <summary><b>How it works</b></summary>
@@ -89,7 +92,7 @@ The full command table and what was verified on hardware are in [docs/PROTOCOL.m
 - It writes the custom curve without the +5 offset the MediaTek chip expects, so a flat curve is stored as -5 dB on every band.
 - When Synapse exits it turns the headset EQ back on, which leaves you playing that quieter curve.
 
-cleanshark remembers **My EQ** (it's saved whenever you edit the curve in the window). When it starts, and a few seconds after Synapse exits, it checks the headset and rewrites the curve if it no longer matches, keeping whichever preset you had selected.
+cleanshark remembers your **Custom** curve (saved whenever you edit or import it in the window). When it starts, and a few seconds after Synapse exits, it checks the headset and rewrites the curve if it no longer matches, keeping whichever preset you had selected.
 
 </details>
 
@@ -126,7 +129,7 @@ Tested on one BlackShark V2 HyperSpeed with receiver and headset firmware **v1.7
 | Path | What |
 | --- | --- |
 | Wherever you put `cleanshark.exe` | The app (tray and settings window) |
-| `%APPDATA%\cleanshark\config.txt` | Your protected My EQ curve |
+| `%APPDATA%\cleanshark\config.txt` | Your protected Custom curve |
 | `%LOCALAPPDATA%\cleanshark\cleanshark.log` | Short log of connects and repairs (capped at 256 KB) |
 | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` → `cleanshark` | Only while **Start with Windows** is ticked |
 
@@ -145,7 +148,9 @@ Rust (stable, MSVC toolchain) on Windows. The Windows SDK resource compiler is u
 | `src/tray.rs`, `src/worker.rs` | Tray icon, menu, alerts, and the thread that owns the headset |
 | `src/window.rs`, `src/link.rs`, `src/mic.rs` | Settings window, its headset thread, Windows mic volume |
 | `src/bin/csdiag.rs` | Command-line diagnostic and test tool |
+| `src/eqtext.rs` | EQ curve text format for Copy / Import (unit tested) |
 | `examples/` | Icon generator, tray icon previews, Windows volume dump |
+| `eq/` | Shared EQ curves |
 | `docs/PROTOCOL.md` | Protocol notes and hardware verification record |
 
 ```powershell

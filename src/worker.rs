@@ -63,7 +63,7 @@ fn run(rx: Receiver<Cmd>, shared: Shared, on_change: Box<dyn Fn() + Send>) {
     let mut st = Status::default();
     let mut headset: Option<Headset> = None;
     let mut next_poll = Instant::now();
-    // When to check that the headset still holds "My EQ" (after connecting, and after Synapse
+    // When to check that the headset still holds the Custom curve (after connecting, and after Synapse
     // exits, since Synapse rewrites the curve 5 dB too low).
     let mut repair_at: Option<Instant> = None;
     let mut prev_synapse = false;
@@ -135,7 +135,7 @@ fn run(rx: Receiver<Cmd>, shared: Shared, on_change: Box<dyn Fn() + Send>) {
             }
             st.synapse = crate::synapse::running();
             if prev_synapse && !st.synapse {
-                crate::log::line("Synapse exited; will check My EQ");
+                crate::log::line("Synapse exited; will check the Custom EQ");
                 repair_at = Some(Instant::now() + Duration::from_secs(3));
             }
             prev_synapse = st.synapse;
@@ -159,7 +159,7 @@ fn run(rx: Receiver<Cmd>, shared: Shared, on_change: Box<dyn Fn() + Send>) {
             }
         }
 
-        // Repair "My EQ" if something (Synapse) overwrote it. Never while Synapse is running.
+        // Repair the Custom curve if something (Synapse) overwrote it. Never while Synapse is running.
         if repair_at.is_some_and(|t| Instant::now() >= t) && st.online && !st.synapse {
             repair_at = None;
             if let Some(mine) = crate::config::my_eq() {
@@ -219,7 +219,7 @@ fn repair_my_eq(h: &mut Headset, mine: [i8; 10], st: &mut Status) {
         return;
     }
     let preset = h.get(query(0x13)).ok().and_then(|r| r.payload.first().copied());
-    crate::log::line(&format!("My EQ was overwritten ({stored:?}); restoring {mine:?}"));
+    crate::log::line(&format!("Custom EQ was overwritten ({stored:?}); restoring {mine:?}"));
     match h.write_curve(mine) {
         Ok(()) => {
             // write_curve selects Custom; put back what the user had selected.
@@ -228,7 +228,7 @@ fn repair_my_eq(h: &mut Headset, mine: [i8; 10], st: &mut Status) {
             }
             st.preset = preset.or(Some(0xFF));
         }
-        Err(e) => crate::log::line(&format!("My EQ repair failed: {e}")),
+        Err(e) => crate::log::line(&format!("Custom EQ repair failed: {e}")),
     }
 }
 

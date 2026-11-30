@@ -1,0 +1,6 @@
+# cleanshark EQ curve
+# By Spectator15: a warm, slightly forward everyday curve.
+# The original Synapse shape (0 +1 +1 0 0 0 +1 +1 0 0) lifted 2 dB on every band,
+# so it matches Synapse's loudness on the headset's own EQ.
+# Import: drag this file onto the cleanshark window, or copy the line below and press Import.
+cleanshark eq  31:+2 63:+3 125:+3 250:+2 500:+2 1k:+2 2k:+3 4k:+3 8k:+2 16k:+2

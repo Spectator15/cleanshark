@@ -27,7 +27,7 @@ const ZERO_LINE: Color32 = Color32::from_rgb(0x56, 0x56, 0x60);
 const COL_LINE: Color32 = Color32::from_rgb(0x2C, 0x2C, 0x32);
 const GRID: Color32 = Color32::from_rgb(0x38, 0x38, 0x40);
 
-const PRESETS: [(u8, &str); 5] = [(0xFF, "My EQ"), (0x07, "Game"), (0x08, "Music"), (0x09, "Movie"), (0x00, "Flat")];
+const PRESETS: [(u8, &str); 5] = [(0xFF, "Custom"), (0x07, "Game"), (0x08, "Music"), (0x09, "Movie"), (0x00, "Flat")];
 const BANDS: [&str; 10] = ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
 const BANDS_LONG: [&str; 10] = ["31 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"];
 const SLEEP: [(u8, &str); 8] =
@@ -131,6 +131,8 @@ pub struct App {
     pending_curve: Option<Instant>,
     last_sent_curve: Option<[i8; 10]>,
     autostart: bool,
+    /// Short message under the EQ after Copy/Import: (text, is_error, show until).
+    notice: Option<(String, bool, Instant)>,
 }
 
 impl App {
@@ -147,12 +149,45 @@ impl App {
             dragging: false,
             pending_curve: None,
             last_sent_curve: None,
+            notice: None,
             autostart: crate::autostart::enabled(),
         }
     }
 
     fn send(&self, s: Set) {
         let _ = self.link.tx.send(Cmd::Set(s));
+    }
+
+    fn say(&mut self, text: &str, error: bool) {
+        self.notice = Some((text.to_string(), error, Instant::now() + Duration::from_secs(4)));
+    }
+
+    /// Writes an imported curve to the headset's Custom slot (selecting Custom).
+    fn import(&mut self, text: &str, from: &str) {
+        match cleanshark::eqtext::parse(text) {
+            Ok(curve) => {
+                self.curve = curve;
+                self.selected = None;
+                self.pending_curve = Some(Instant::now());
+                self.say(&format!("Imported from {from} into Custom"), false);
+            }
+            Err(e) => self.say(&format!("Not imported: {e}"), true),
+        }
+    }
+
+    /// Curve files dropped on the window.
+    fn handle_drops(&mut self, ctx: &egui::Context) {
+        let dropped: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
+        if let Some(path) = dropped.first() {
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+            match std::fs::metadata(path) {
+                Ok(m) if m.len() <= 64 * 1024 => match std::fs::read_to_string(path) {
+                    Ok(text) => self.import(&text, &name),
+                    Err(_) => self.say(&format!("Could not read {name}"), true),
+                },
+                _ => self.say(&format!("{name} is not an EQ curve file"), true),
+            }
+        }
     }
 }
 
@@ -428,25 +463,41 @@ impl App {
 
             ui.horizontal(|ui| {
                 let changed = self.original.is_some_and(|o| o != self.curve);
-                let caption = match preset {
-                    Some(0xFF) if changed => "Edited, saved to the headset as you go",
-                    Some(0xFF) => "Your curve, stored on the headset",
-                    Some(0x00) => "No EQ applied",
-                    _ => "Factory curve, built into the headset",
+                // A recent Copy/Import result replaces the caption for a few seconds.
+                let notice = self.notice.as_ref().filter(|(_, _, until)| Instant::now() < *until);
+                let (caption, colour) = match (notice, preset) {
+                    (Some((text, err, _)), _) => (text.as_str(), if *err { AMBER } else { ACCENT }),
+                    (None, Some(0xFF)) if changed => ("Edited, saved to the headset as you go", TEXT2),
+                    (None, Some(0xFF)) => ("Custom curve, stored on the headset", TEXT2),
+                    (None, Some(0x00)) => ("No EQ applied", TEXT2),
+                    (None, _) => ("Factory curve, built into the headset", TEXT2),
                 };
-                ui.label(RichText::new(caption).font(regular(12.0)).color(TEXT2));
+                ui.label(RichText::new(caption).font(regular(12.0)).color(colour));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let can = preset == Some(0xFF) && changed;
-                    let btn = egui::Button::new(RichText::new("Revert").font(medium(12.0)).color(if can { TEXT } else { MUTED }))
-                        .fill(Color32::TRANSPARENT)
-                        .stroke(Stroke::new(1.0_f32, HOVER))
-                        .corner_radius(CornerRadius::ZERO)
-                        .min_size(vec2(0.0, 30.0));
-                    if ui.add_enabled(can, btn).clicked() {
+                    let button = |label: &str, enabled: bool| {
+                        egui::Button::new(RichText::new(label).font(medium(12.0)).color(if enabled { TEXT } else { MUTED }))
+                            .fill(Color32::TRANSPARENT)
+                            .stroke(Stroke::new(1.0_f32, HOVER))
+                            .corner_radius(CornerRadius::ZERO)
+                            .min_size(vec2(0.0, 30.0))
+                    };
+                    let can_revert = preset == Some(0xFF) && changed;
+                    if ui.add_enabled(can_revert, button("Revert", can_revert)).on_hover_text("Undo edits made since the window opened").clicked() {
                         if let Some(o) = self.original {
                             self.curve = o;
                             self.selected = None;
                             self.pending_curve = Some(Instant::now());
+                        }
+                    }
+                    let can_copy = preset == Some(0xFF);
+                    if ui.add_enabled(can_copy, button("Copy", can_copy)).on_hover_text("Copy the Custom curve as text to share").clicked() {
+                        let ok = crate::clipboard::write(&cleanshark::eqtext::format(&self.curve));
+                        self.say(if ok { "Copied, paste it anywhere to share" } else { "Could not use the clipboard" }, !ok);
+                    }
+                    if ui.add(button("Import", true)).on_hover_text("Import a curve from the clipboard, or drop a curve file on this window").clicked() {
+                        match crate::clipboard::read() {
+                            Some(text) => self.import(&text, "clipboard"),
+                            None => self.say("Clipboard is empty", true),
                         }
                     }
                 });
@@ -563,6 +614,10 @@ impl App {
 impl egui_software_backend::App for App {
     fn ui(&mut self, ui: &mut Ui, _backend: &mut egui_software_backend::SoftwareBackend) {
         let ctx = ui.ctx().clone();
+        self.handle_drops(&ctx);
+        if self.notice.as_ref().is_some_and(|(_, _, until)| Instant::now() < *until) {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
         if !self.titlebar_done {
             self.titlebar_done = match_titlebar();
         }
@@ -581,6 +636,9 @@ impl egui_software_backend::App for App {
                 }
                 if let Some(e) = &st.error {
                     ui.label(RichText::new(format!("Could not apply that: {e}")).font(regular(12.0)).color(AMBER));
+                }
+                if ui.ctx().input(|i| !i.raw.hovered_files.is_empty()) {
+                    ui.label(RichText::new("Drop an EQ curve file to import it into Custom").font(regular(12.0)).color(ACCENT));
                 }
                 let usable = st.receiver && st.online;
                 ui.scope(|ui| {
@@ -639,6 +697,7 @@ pub fn run() {
         .with_inner_size([560.0, 768.0])
         .with_resizable(false)
         .with_maximize_button(false)
+        .with_drag_and_drop(true)
         .with_icon(Arc::new(icon));
     let mut settings = egui_software_backend::SoftwareBackendAppConfiguration::new().viewport_builder(viewport);
     // The fast paths sample text without filtering and drop egui's anti-aliasing feather,

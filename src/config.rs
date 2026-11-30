@@ -22,7 +22,7 @@ fn write_key(key: &str, value: &str) {
     let _ = std::fs::write(p, lines.join("\n") + "\n");
 }
 
-/// The user's own EQ curve ("My EQ"), kept so it can be repaired if something overwrites it.
+/// The Custom EQ curve, kept so it can be repaired if something overwrites it.
 pub fn my_eq() -> Option<[i8; 10]> {
     let v: Vec<i8> = read_key("my_eq")?.split_whitespace().filter_map(|x| x.parse().ok()).collect();
     let c: [i8; 10] = v.try_into().ok()?;
