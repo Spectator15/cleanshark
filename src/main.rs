@@ -4,6 +4,7 @@
 mod autostart;
 mod clipboard;
 mod config;
+mod filepicker;
 mod icon;
 mod link;
 mod log;

@@ -119,6 +119,8 @@ fn setup_style(ctx: &egui::Context) {
 
 pub struct App {
     titlebar_done: bool,
+    /// This window's HWND (for owning the file dialog), 0 until found.
+    hwnd: usize,
     link: Link,
     mic: crate::mic::Mic,
     /// Shown while dragging the mic slider, so the number follows the finger before Windows confirms.
@@ -133,6 +135,8 @@ pub struct App {
     autostart: bool,
     /// Short message under the EQ after Copy/Import: (text, is_error, show until).
     notice: Option<(String, bool, Instant)>,
+    /// A dropped Synapse file with several curves: (file name, curves) awaiting a pick.
+    choices: Option<(String, Vec<cleanshark::synapse_import::NamedCurve>)>,
 }
 
 impl App {
@@ -140,6 +144,7 @@ impl App {
         setup_style(&ctx);
         App {
             titlebar_done: false,
+            hwnd: 0,
             link: link::start(ctx.clone()),
             mic: crate::mic::start(ctx.clone()),
             mic_drag: None,
@@ -150,6 +155,7 @@ impl App {
             pending_curve: None,
             last_sent_curve: None,
             notice: None,
+            choices: None,
             autostart: crate::autostart::enabled(),
         }
     }
@@ -163,14 +169,20 @@ impl App {
     }
 
     /// Writes an imported curve to the headset's Custom slot (selecting Custom).
+    fn import_curve(&mut self, imp: &cleanshark::eqtext::Imported, from: &str) {
+        self.curve = imp.curve;
+        self.selected = None;
+        self.pending_curve = Some(Instant::now());
+        match imp.note() {
+            // Limited values are worth a second look, so show them in amber.
+            Some(note) => self.say(&format!("Imported {from} into Custom ({note})"), true),
+            None => self.say(&format!("Imported {from} into Custom"), false),
+        }
+    }
+
     fn import(&mut self, text: &str, from: &str) {
         match cleanshark::eqtext::parse(text) {
-            Ok(curve) => {
-                self.curve = curve;
-                self.selected = None;
-                self.pending_curve = Some(Instant::now());
-                self.say(&format!("Imported from {from} into Custom"), false);
-            }
+            Ok(imp) => self.import_curve(&imp, &format!("from {from}")),
             Err(e) => self.say(&format!("Not imported: {e}"), true),
         }
     }
@@ -179,14 +191,90 @@ impl App {
     fn handle_drops(&mut self, ctx: &egui::Context) {
         let dropped: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
         if let Some(path) = dropped.first() {
-            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
-            match std::fs::metadata(path) {
-                Ok(m) if m.len() <= 64 * 1024 => match std::fs::read_to_string(path) {
-                    Ok(text) => self.import(&text, &name),
-                    Err(_) => self.say(&format!("Could not read {name}"), true),
-                },
-                _ => self.say(&format!("{name} is not an EQ curve file"), true),
+            self.import_path(path);
+        }
+    }
+
+    /// Imports a cleanshark text curve or a Synapse profile export from a file.
+    fn import_path(&mut self, path: &std::path::Path) {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+        let bytes = match std::fs::metadata(path) {
+            Ok(m) if m.len() <= 4 * 1024 * 1024 => std::fs::read(path).ok(),
+            _ => None,
+        };
+        let Some(bytes) = bytes else {
+            self.say(&format!("{name} is not an EQ curve file"), true);
+            return;
+        };
+        if cleanshark::synapse_import::is_zip(&bytes) {
+            match cleanshark::synapse_import::read(&bytes) {
+                Ok(list) if list.len() == 1 => self.import_curve(&list[0].imported, &format!("Synapse \"{}\"", list[0].name)),
+                Ok(list) => self.choices = Some((name, list)),
+                Err(e) => self.say(&format!("Not imported: {e}"), true),
             }
+        } else {
+            match String::from_utf8(bytes) {
+                Ok(text) => self.import(&text, &name),
+                Err(_) => self.say(&format!("{name} is not an EQ curve file"), true),
+            }
+        }
+    }
+
+    /// Picker for Synapse files that hold several curves.
+    fn choices_modal(&mut self, ctx: &egui::Context) {
+        let Some((file, list)) = self.choices.clone() else { return };
+        let mut pick = None;
+        let mut close = false;
+        let modal = egui::Modal::new(egui::Id::new("synapse_pick"))
+            .frame(Frame::new().fill(CARD).stroke(Stroke::new(1.0_f32, BORDER)).corner_radius(CornerRadius::ZERO).inner_margin(Margin::same(20)))
+            .show(ctx, |ui| {
+                ui.set_width(440.0);
+                ui.label(RichText::new("IMPORT FROM SYNAPSE").font(medium(11.0)).color(TEXT2).extra_letter_spacing(1.1));
+                ui.label(RichText::new(format!("{} curves in {file}. Pick one for Custom.", list.len())).font(regular(12.0)).color(TEXT2));
+                ui.add_space(4.0);
+                for (i, c) in list.iter().enumerate() {
+                    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
+                    let rect = snap(rect);
+                    let p = ui.painter();
+                    p.rect_filled(rect, CornerRadius::ZERO, if resp.hovered() { HOVER } else { CONTROL });
+                    p.text(pos2(rect.left() + 12.0, rect.top() + 15.0), Align2::LEFT_CENTER, &c.name, medium(13.0), TEXT);
+                    if c.active {
+                        let w = p.layout_no_wrap(c.name.clone(), medium(13.0), TEXT).size().x;
+                        p.text(pos2(rect.left() + 22.0 + w, rect.top() + 15.0), Align2::LEFT_CENTER, "in use", medium(11.0), ACCENT);
+                    }
+                    let values: Vec<String> = c.imported.curve.iter().map(|v| format!("{v:+}")).collect();
+                    let line = match c.imported.note() {
+                        Some(n) => format!("{}    {n}", values.join(" ")),
+                        None => values.join(" "),
+                    };
+                    let colour = if c.imported.limited.is_empty() { TEXT2 } else { AMBER };
+                    p.text(pos2(rect.left() + 12.0, rect.top() + 32.0), Align2::LEFT_CENTER, line, regular(11.0), colour);
+                    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        pick = Some(i);
+                    }
+                }
+                ui.add_space(4.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let cancel = egui::Button::new(RichText::new("Cancel").font(medium(12.0)).color(TEXT))
+                        .fill(Color32::TRANSPARENT)
+                        .stroke(Stroke::new(1.0_f32, HOVER))
+                        .corner_radius(CornerRadius::ZERO)
+                        .min_size(vec2(0.0, 30.0));
+                    if ui.add(cancel).clicked() {
+                        close = true;
+                    }
+                });
+            });
+        if modal.should_close() {
+            close = true;
+        }
+        if let Some(i) = pick {
+            let c = &list[i];
+            self.import_curve(&c.imported, &format!("Synapse \"{}\"", c.name));
+            close = true;
+        }
+        if close {
+            self.choices = None;
         }
     }
 }
@@ -461,18 +549,18 @@ impl App {
             }
             ui.add_space(2.0);
 
+            // Caption on its own full-width line, so long import messages never run under the buttons.
+            let changed = self.original.is_some_and(|o| o != self.curve);
+            let notice = self.notice.as_ref().filter(|(_, _, until)| Instant::now() < *until);
+            let (caption, colour) = match (notice, preset) {
+                (Some((text, err, _)), _) => (text.clone(), if *err { AMBER } else { ACCENT }),
+                (None, Some(0xFF)) if changed => ("Edited, saved to the headset as you go".into(), TEXT2),
+                (None, Some(0xFF)) => ("Custom curve, stored on the headset".into(), TEXT2),
+                (None, Some(0x00)) => ("No EQ applied".into(), TEXT2),
+                (None, _) => ("Factory curve, built into the headset".into(), TEXT2),
+            };
+            ui.add(egui::Label::new(RichText::new(caption).font(regular(12.0)).color(colour)).wrap());
             ui.horizontal(|ui| {
-                let changed = self.original.is_some_and(|o| o != self.curve);
-                // A recent Copy/Import result replaces the caption for a few seconds.
-                let notice = self.notice.as_ref().filter(|(_, _, until)| Instant::now() < *until);
-                let (caption, colour) = match (notice, preset) {
-                    (Some((text, err, _)), _) => (text.as_str(), if *err { AMBER } else { ACCENT }),
-                    (None, Some(0xFF)) if changed => ("Edited, saved to the headset as you go", TEXT2),
-                    (None, Some(0xFF)) => ("Custom curve, stored on the headset", TEXT2),
-                    (None, Some(0x00)) => ("No EQ applied", TEXT2),
-                    (None, _) => ("Factory curve, built into the headset", TEXT2),
-                };
-                ui.label(RichText::new(caption).font(regular(12.0)).color(colour));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let button = |label: &str, enabled: bool| {
                         egui::Button::new(RichText::new(label).font(medium(12.0)).color(if enabled { TEXT } else { MUTED }))
@@ -494,10 +582,15 @@ impl App {
                         let ok = crate::clipboard::write(&cleanshark::eqtext::format(&self.curve));
                         self.say(if ok { "Copied, paste it anywhere to share" } else { "Could not use the clipboard" }, !ok);
                     }
-                    if ui.add(button("Import", true)).on_hover_text("Import a curve from the clipboard, or drop a curve file on this window").clicked() {
+                    if ui.add(button("Paste", true)).on_hover_text("Import a curve copied as text").clicked() {
                         match crate::clipboard::read() {
                             Some(text) => self.import(&text, "clipboard"),
                             None => self.say("Clipboard is empty", true),
+                        }
+                    }
+                    if ui.add(button("Import", true)).on_hover_text("Open a curve file or a Synapse profile (.synapse3). You can also drop one on this window.").clicked() {
+                        if let Some(path) = crate::filepicker::open(self.hwnd) {
+                            self.import_path(&path);
                         }
                     }
                 });
@@ -615,11 +708,15 @@ impl egui_software_backend::App for App {
     fn ui(&mut self, ui: &mut Ui, _backend: &mut egui_software_backend::SoftwareBackend) {
         let ctx = ui.ctx().clone();
         self.handle_drops(&ctx);
+        self.choices_modal(&ctx);
         if self.notice.as_ref().is_some_and(|(_, _, until)| Instant::now() < *until) {
             ctx.request_repaint_after(Duration::from_millis(500));
         }
         if !self.titlebar_done {
-            self.titlebar_done = match_titlebar();
+            if let Some(h) = match_titlebar() {
+                self.hwnd = h;
+                self.titlebar_done = true;
+            }
         }
         self.logic(&ctx);
         let st = self.link.state.lock().unwrap().clone();
@@ -638,7 +735,7 @@ impl egui_software_backend::App for App {
                     ui.label(RichText::new(format!("Could not apply that: {e}")).font(regular(12.0)).color(AMBER));
                 }
                 if ui.ctx().input(|i| !i.raw.hovered_files.is_empty()) {
-                    ui.label(RichText::new("Drop an EQ curve file to import it into Custom").font(regular(12.0)).color(ACCENT));
+                    ui.label(RichText::new("Drop an EQ curve or Synapse profile to import it into Custom").font(regular(12.0)).color(ACCENT));
                 }
                 let usable = st.receiver && st.online;
                 ui.scope(|ui| {
@@ -656,8 +753,8 @@ impl egui_software_backend::App for App {
 }
 
 /// Paints the Windows 11 title bar in the window's grey so it does not look like a black strip.
-/// Returns true once the window was found (older Windows ignores the attribute; that is fine).
-fn match_titlebar() -> bool {
+/// Returns the window's HWND once found (older Windows ignores the attribute; that is fine).
+fn match_titlebar() -> Option<usize> {
     use windows_sys::Win32::Graphics::Dwm::{
         DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DwmSetWindowAttribute,
     };
@@ -666,12 +763,12 @@ fn match_titlebar() -> bool {
     unsafe {
         let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
         if hwnd.is_null() {
-            return false;
+            return None;
         }
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, &mut pid);
         if pid != std::process::id() {
-            return false;
+            return None;
         }
         let bgr = |c: Color32| (c.b() as u32) << 16 | (c.g() as u32) << 8 | c.r() as u32;
         let caption = bgr(BG);
@@ -680,8 +777,8 @@ fn match_titlebar() -> bool {
         DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR as u32, (&text as *const u32).cast(), 4);
         let square: u32 = 1; // DWMWCP_DONOTROUND
         DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE as u32, (&square as *const u32).cast(), 4);
+        Some(hwnd as usize)
     }
-    true
 }
 
 pub fn run() {
@@ -694,7 +791,7 @@ pub fn run() {
     let icon = egui::IconData { rgba, width: 64, height: 64 };
     let viewport = egui::ViewportBuilder::default()
         .with_title("cleanshark")
-        .with_inner_size([560.0, 768.0])
+        .with_inner_size([560.0, 806.0])
         .with_resizable(false)
         .with_maximize_button(false)
         .with_drag_and_drop(true)

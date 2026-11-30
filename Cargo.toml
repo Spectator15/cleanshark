@@ -9,6 +9,10 @@ authors = ["Spectator15"]
 
 [dependencies]
 hidapi = "2.6"
+roxmltree = "0.21"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+# Pure-Rust deflate backend for zip (Synapse profiles are deflate-compressed ZIPs).
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 fontdue = "0.9"
 egui_software_backend = "0.0.3"
 egui = "0.34"
@@ -33,6 +37,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Ole",
     "Win32_System_Registry",
     "Win32_System_Threading",
+    "Win32_UI_Controls_Dialogs",
     "Win32_UI_HiDpi",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",

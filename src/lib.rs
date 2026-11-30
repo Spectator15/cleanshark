@@ -3,3 +3,4 @@
 pub mod device;
 pub mod eqtext;
 pub mod protocol;
+pub mod synapse_import;
