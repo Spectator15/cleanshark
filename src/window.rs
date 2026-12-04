@@ -34,6 +34,16 @@ const SLEEP: [(u8, &str); 8] =
     [(0, "Never"), (5, "5 min"), (10, "10 min"), (15, "15 min"), (30, "30 min"), (45, "45 min"), (60, "1 hour"), (120, "2 hours")];
 const LEDS: [&str; 4] = ["Off", "Link", "Battery", "Low only"];
 
+/// Wording that depends on the system cleanshark runs on.
+#[cfg(windows)]
+const AUTOSTART_LABEL: &str = "Start with Windows";
+#[cfg(not(windows))]
+const AUTOSTART_LABEL: &str = "Start on login";
+#[cfg(windows)]
+const MIC_MISSING: &str = "Headset microphone not found in Windows";
+#[cfg(not(windows))]
+const MIC_MISSING: &str = "Headset microphone not found in Sound settings";
+
 /// Factory curves for display only (from justik13's notes; the headset uses its own ROM values).
 fn rom_curve(p: u8) -> [i8; 10] {
     match p {
@@ -623,7 +633,7 @@ impl App {
                 });
             });
             if vol.is_none() {
-                ui.label(RichText::new("Headset microphone not found in Windows").font(regular(12.0)).color(TEXT2));
+                ui.label(RichText::new(MIC_MISSING).font(regular(12.0)).color(TEXT2));
             }
         });
     }
@@ -666,7 +676,7 @@ impl App {
             }
             ui.horizontal(|ui| {
                 ui.set_height(24.0);
-                ui.label(RichText::new("Start with Windows").font(regular(13.0)));
+                ui.label(RichText::new(AUTOSTART_LABEL).font(regular(13.0)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if toggle(ui, self.autostart).clicked() {
                         self.autostart = !self.autostart;
@@ -752,8 +762,15 @@ impl egui_software_backend::App for App {
     }
 }
 
+/// On Linux the compositor (KWin, Mutter) draws the title bar from the desktop theme; nothing to do.
+#[cfg(not(windows))]
+fn match_titlebar() -> Option<usize> {
+    Some(0)
+}
+
 /// Paints the Windows 11 title bar in the window's grey so it does not look like a black strip.
 /// Returns the window's HWND once found (older Windows ignores the attribute; that is fine).
+#[cfg(windows)]
 fn match_titlebar() -> Option<usize> {
     use windows_sys::Win32::Graphics::Dwm::{
         DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DwmSetWindowAttribute,
@@ -791,6 +808,8 @@ pub fn run() {
     let icon = egui::IconData { rgba, width: 64, height: 64 };
     let viewport = egui::ViewportBuilder::default()
         .with_title("cleanshark")
+        // Wayland: lets the desktop match the window to cleanshark.desktop (icon, taskbar name).
+        .with_app_id("cleanshark")
         .with_inner_size([560.0, 806.0])
         .with_resizable(false)
         .with_maximize_button(false)

@@ -1,0 +1,5 @@
+# cleanshark: let the logged-in desktop user talk to the BlackShark V2 HyperSpeed's control channel
+# (2.4 GHz receiver 1532:0565 and USB cable 1532:056e) without root.
+# Install: sudo cp 70-cleanshark.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0565", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="056e", TAG+="uaccess"

@@ -1,10 +1,20 @@
 //! Prints the Windows volume of every active playback and recording device (read-only).
 
+#[cfg(windows)]
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
+#[cfg(windows)]
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+#[cfg(windows)]
 use windows::Win32::Media::Audio::{DEVICE_STATE_ACTIVE, EDataFlow, IMMDeviceEnumerator, MMDeviceEnumerator, eCapture, eRender};
+#[cfg(windows)]
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, STGM_READ};
 
+#[cfg(not(windows))]
+fn main() {
+    eprintln!("volumes: Windows only (on Linux use `pactl list short sources`)");
+}
+
+#[cfg(windows)]
 fn main() {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);

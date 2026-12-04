@@ -1,10 +1,24 @@
-//! App settings in %APPDATA%\cleanshark\config.txt (plain key=value lines).
+//! App settings in config.txt (plain key=value lines): %APPDATA%\cleanshark on Windows,
+//! $XDG_CONFIG_HOME/cleanshark (~/.config/cleanshark) on Linux.
 //! Only app preferences live here; headset settings are read from the headset.
 
 use std::path::PathBuf;
 
+#[cfg(windows)]
+fn dir() -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("APPDATA")?).join("cleanshark"))
+}
+
+#[cfg(not(windows))]
+fn dir() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
+    Some(base.join("cleanshark"))
+}
+
 fn path() -> Option<PathBuf> {
-    let dir = PathBuf::from(std::env::var_os("APPDATA")?).join("cleanshark");
+    let dir = dir()?;
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir.join("config.txt"))
 }

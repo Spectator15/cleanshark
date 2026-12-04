@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/Spectator15/cleanshark/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Spectator15/cleanshark?label=release"></a>
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20%7C%20Linux-blue">
   <img alt="Headset" src="https://img.shields.io/badge/headset-BlackShark%20V2%20HyperSpeed-44D62C">
   <img alt="Firmware tested" src="https://img.shields.io/badge/firmware%20tested-v1.7.0.0-lightgrey">
   <img alt="Licence" src="https://img.shields.io/badge/licence-MIT-lightgrey">
@@ -25,6 +25,18 @@
 4. **Left-click** the icon for the settings window, **right-click** for quick EQ presets. Tick **Start with Windows** in either.
 
 To remove it, untick **Start with Windows**, choose **Quit**, and delete the exe. Your EQ stays on the headset.
+
+### Linux
+
+Build from source (Rust stable). The udev rule lets your desktop user talk to the headset without root:
+
+```sh
+sudo cp packaging/linux/70-cleanshark.rules /etc/udev/rules.d/
+sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw
+cargo build --release && ./target/release/cleanshark
+```
+
+The tray icon uses StatusNotifierItem (built into KDE Plasma; GNOME needs the AppIndicator extension). Tick **Start on login** in the tray menu or window.
 
 ## Why this exists
 
@@ -115,6 +127,8 @@ Tested on one BlackShark V2 HyperSpeed with receiver and headset firmware **v1.7
 - Mic volume against Windows Sound settings
 - Curve Copy / Paste / Import, and importing a real Synapse 3 profile export with 8 curves
 
+On Linux (CachyOS, KDE Plasma 6.8, Wayland): reads, presets, tray icon and menu, mic volume, file picker.
+
 **Not tested yet:** the USB-C cable connection (`1532:056E`), other firmware versions, PC sleep/resume, `.synapse4` exports. The cable path follows the same documented protocol but has not run on real hardware here.
 
 </details>
@@ -140,6 +154,7 @@ Tested on one BlackShark V2 HyperSpeed with receiver and headset firmware **v1.7
 | `%APPDATA%\cleanshark\config.txt` | Your protected Custom curve |
 | `%LOCALAPPDATA%\cleanshark\cleanshark.log` | Short log of connects and repairs (capped at 256 KB) |
 | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` → `cleanshark` | Only while **Start with Windows** is ticked |
+| Linux: `~/.config/cleanshark/config.txt`, `~/.local/state/cleanshark/cleanshark.log`, `~/.config/autostart/cleanshark.desktop` | Same three, in the XDG folders |
 
 Headset settings are never cached on the PC; they're read from the headset.
 
@@ -147,7 +162,7 @@ Headset settings are never cached on the PC; they're read from the headset.
 
 ## Development
 
-Rust (stable, MSVC toolchain) on Windows. The Windows SDK resource compiler is used to embed the icon and file details; builds without it still work, just without them.
+Rust (stable): MSVC toolchain on Windows, or any Linux with `libudev`. The Windows SDK resource compiler is used to embed the icon and file details; builds without it still work, just without them.
 
 | Location | Purpose |
 | --- | --- |
@@ -159,6 +174,7 @@ Rust (stable, MSVC toolchain) on Windows. The Windows SDK resource compiler is u
 | `src/eqtext.rs` | EQ curve text format for Copy / Paste / Import (unit tested) |
 | `src/synapse_import.rs` | Reads EQ curves from Synapse profile exports (unit tested with made-up profiles) |
 | `src/filepicker.rs`, `src/clipboard.rs` | Windows Open dialog and clipboard |
+| `src/*_linux.rs`, `packaging/linux/` | Linux versions of the tray, mic, clipboard, file picker and autostart; udev rule |
 | `examples/` | Icon generator, tray icon previews, Windows volume dump, Synapse profile dump |
 | `eq/` | Shared EQ curves |
 | `docs/PROTOCOL.md` | Protocol notes and hardware verification record |
