@@ -27,6 +27,9 @@ const ZERO_LINE: Color32 = Color32::from_rgb(0x56, 0x56, 0x60);
 const COL_LINE: Color32 = Color32::from_rgb(0x2C, 0x2C, 0x32);
 const GRID: Color32 = Color32::from_rgb(0x38, 0x38, 0x40);
 
+/// Highest onboard EQ boost that stays clean; above this the headset adds static.
+const SAFE_BOOST_DB: i8 = 1;
+
 const PRESETS: [(u8, &str); 5] = [(0xFF, "Custom"), (0x07, "Game"), (0x08, "Music"), (0x09, "Movie"), (0x00, "Flat")];
 const BANDS: [&str; 10] = ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
 const BANDS_LONG: [&str; 10] = ["31 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"];
@@ -562,8 +565,10 @@ impl App {
             // Caption on its own full-width line, so long import messages never run under the buttons.
             let changed = self.original.is_some_and(|o| o != self.curve);
             let notice = self.notice.as_ref().filter(|(_, _, until)| Instant::now() < *until);
+            let hot = self.curve.iter().any(|&db| db > SAFE_BOOST_DB);
             let (caption, colour) = match (notice, preset) {
                 (Some((text, err, _)), _) => (text.clone(), if *err { AMBER } else { ACCENT }),
+                (None, Some(0xFF)) if hot => ("Boosts above +1 dB can make this headset hiss. Use the volume for loudness.".into(), AMBER),
                 (None, Some(0xFF)) if changed => ("Edited, saved to the headset as you go".into(), TEXT2),
                 (None, Some(0xFF)) => ("Custom curve, stored on the headset".into(), TEXT2),
                 (None, Some(0x00)) => ("No EQ applied".into(), TEXT2),

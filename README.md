@@ -78,10 +78,12 @@ The **Custom** preset is yours to shape: drag the points in the window and it's 
 A curve looks like this, and plain lists like `2 3 3 2 2 2 3 3 2 2` work too:
 
 ```text
-cleanshark eq  31:+2 63:+3 125:+3 250:+2 500:+2 1k:+2 2k:+3 4k:+3 8k:+2 16k:+2
+cleanshark eq  31:+0 63:+1 125:+1 250:+0 500:+0 1k:+0 2k:+1 4k:+1 8k:+0 16k:+0
 ```
 
 Values are dB. The headset takes whole numbers from -9 to +6, so decimals are rounded and anything beyond that range is limited, and cleanshark tells you which bands were changed. Importing only replaces the Custom slot; the factory presets are untouched, and **Revert** goes back to what you had when the window opened.
+
+On this headset, boosting EQ bands above +1 dB makes it hiss or go static during playback (tested by A/B comparison). Keep Custom bands at +1 dB or lower and use the volume for loudness. cleanshark's window shows a quiet warning when a Custom band goes above +1 dB.
 
 ### Coming from Synapse
 
