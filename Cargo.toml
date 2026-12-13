@@ -48,6 +48,9 @@ windows-sys = { version = "0.61", features = [
 [target.'cfg(target_os = "linux")'.dependencies]
 # KDE/freedesktop tray icon (StatusNotifierItem over D-Bus), blocking API, no async runtime of our own.
 ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
+# Not used directly: egui_software_backend leaves egui-winit's "wayland" feature off, and without it
+# the window never sends its app_id, so KDE can't match it to cleanshark.desktop (generic icon).
+egui-winit = { version = "0.34", default-features = false, features = ["wayland"] }
 
 [build-dependencies]
 winresource = "0.1"
